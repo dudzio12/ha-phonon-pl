@@ -1,0 +1,15 @@
+configuration:
+  voice:
+    name: Default voice
+    description: Used when the voice assistant has no voice selected.
+  threads:
+    name: CPU threads
+    description: Start with 2. More threads than cores usually does not help.
+  duration:
+    name: Speech duration
+    description: "Negative values are faster: -0.13 is about 5% faster, -0.27 about 10%."
+  temperature:
+    name: Speech variation
+    description: Higher values give more varied, livelier speech.
+network:
+  10220/tcp: Wyoming port (only needed outside Home Assistant)

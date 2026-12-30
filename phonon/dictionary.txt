@@ -1,0 +1,5 @@
+# Pronunciation: spelling = how it should sound. Case-sensitive, matches whole words only (also "RMF24").
+RMF = er em ef
+BBC = bi bi sji
+DW = de wu
+AI = ej aj

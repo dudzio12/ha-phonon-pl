@@ -1,0 +1,83 @@
+name: Images
+
+# A new version in phonon/config.yaml means new images. Published versions are never overwritten.
+on:
+  push:
+    branches: [main]
+    paths: ["phonon/**"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: write
+
+concurrency: images
+
+env:
+  IMAGE: ghcr.io/${{ github.repository }}
+
+jobs:
+  images:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+
+      - name: Check version
+        id: version
+        run: |
+          version=$(sed -n 's/^version: "\(.*\)"$/\1/p' phonon/config.yaml)
+          test -n "$version"
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+          if docker buildx imagetools inspect "$IMAGE:$version" >/dev/null 2>&1; then
+            echo "::notice::Image $version already exists, skipping"
+          else
+            echo "new=yes" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Download model
+        if: steps.version.outputs.new
+        env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+        run: |
+          test -n "$HF_TOKEN" || { echo "::error::Add the HF_TOKEN secret in the repository settings"; exit 1; }
+          pipx run --spec huggingface_hub hf download gradium/phonon-40m-pl \
+            config.json tokenizer.json model.q8.gguf default-voice.safetensors \
+            --revision "$(cat phonon/model/REVISION)" --local-dir phonon/model
+          rm -rf phonon/model/.cache
+          ls -lh phonon/model
+
+      - uses: docker/setup-qemu-action@v4
+        if: steps.version.outputs.new
+      - uses: docker/setup-buildx-action@v4
+        if: steps.version.outputs.new
+
+      - name: Build and test
+        if: steps.version.outputs.new
+        run: |
+          docker buildx build --load -t candidate phonon
+          docker run --rm -v "$PWD/test:/test:ro" -e PYTHONPATH=/app candidate \
+            sh -c "pip install -q pytest && python -m pytest -q -p no:cacheprovider /test/test_normalize.py"
+          mkdir data
+          echo '{"voice":"Karolina","threads":2,"duration":-0.05,"temperature":0.3}' > data/options.json
+          docker run -d --name candidate -v "$PWD/data:/data" -v "$PWD/test:/test:ro" candidate
+          docker exec candidate python /test/speech.py || { docker logs candidate; exit 1; }
+          docker logs candidate
+
+      - name: Publish
+        if: steps.version.outputs.new
+        run: |
+          for pair in amd64:amd64 arm64:aarch64; do
+            arch=${pair#*:}
+            docker buildx build --push --provenance=false --platform "linux/${pair%:*}" \
+              --label io.hass.type=app --label "io.hass.version=$VERSION" --label "io.hass.arch=$arch" \
+              --label "org.opencontainers.image.source=https://github.com/$GITHUB_REPOSITORY" \
+              --label "org.opencontainers.image.licenses=MIT AND CC-BY-NC-4.0" \
+              -t "$IMAGE:$VERSION-$arch" phonon
+          done
+          docker buildx imagetools create -t "$IMAGE:$VERSION" -t "$IMAGE:latest" "$IMAGE:$VERSION-amd64" "$IMAGE:$VERSION-aarch64"

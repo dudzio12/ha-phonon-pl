@@ -1,0 +1,28 @@
+name: Phonon PL
+version: "1.1.0"
+slug: phonon
+url: https://github.com/dudzio12/ha-phonon-pl
+description: Local Polish text-to-speech for Assist, running Phonon 40M on the CPU
+arch:
+  - amd64
+  - aarch64
+startup: application
+boot: auto
+discovery:
+  - wyoming
+ports:
+  10220/tcp: null
+map:
+  # Model files placed in this folder take precedence over the bundled model.
+  - type: app_config
+    read_only: true
+options:
+  voice: Karolina
+  threads: 2
+  duration: -0.05
+  temperature: 0.3
+schema:
+  voice: list(Karolina|Marta|Natalia|Paweł|Łukasz|Michał)
+  threads: int(1,4)
+  duration: float(-1,1)
+  temperature: float(0,1)

@@ -1,0 +1,6 @@
+__pycache__/
+.DS_Store
+# The model only goes into the image, the workflow downloads it.
+phonon/model/*
+!phonon/model/SOURCE.md
+!phonon/model/REVISION
